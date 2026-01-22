@@ -1,66 +1,63 @@
 import streamlit as st
-import matplotlib.pyplot as plt
-from data import load_expenses, save_expense
-from utils import get_float_input, get_date_input, get_category_input
-from collections import defaultdict
-from datetime import datetime
 import pandas as pd
+from datetime import date
+from pathlib import Path
 
-st.set_page_config(page_title="Expense Tracker", layout="wide")
+# ------------------ CONFIG ------------------
+st.set_page_config(page_title="Expense Tracker", page_icon="💸", layout="centered")
 
-st.title("💰 Expense Tracker")
+DATA_FILE = Path("expenses.csv")
 
-# Load existing expenses
-expenses = load_expenses()
+# ------------------ FUNCTIONS ------------------
+def load_data():
+    if DATA_FILE.exists():
+        return pd.read_csv(DATA_FILE)
+    return pd.DataFrame(columns=["Date", "Category", "Amount", "Note"])
 
-# Sidebar for adding expense
-st.sidebar.header("Add New Expense")
-with st.sidebar.form("expense_form"):
-    date = st.date_input("Expense date")
-    category = st.selectbox("Category", ["Food", "Transport", "Rent", "Entertainment", "Other"])
-    name = st.text_input("Expense name")
-    amount = st.number_input("Amount ($)", min_value=0.0, step=0.01)
+def save_data(df):
+    df.to_csv(DATA_FILE, index=False)
+
+# ------------------ APP ------------------
+st.title("💸 Expense Tracker")
+st.write("Track your daily and monthly expenses easily")
+
+df = load_data()
+
+# -------- ADD EXPENSE --------
+with st.form("add_expense"):
+    st.subheader("➕ Add New Expense")
+    exp_date = st.date_input("Date", value=date.today())
+    category = st.text_input("Category (e.g. Food, Transport)")
+    amount = st.number_input("Amount", min_value=0.0, step=1.0)
+    note = st.text_input("Note (optional)")
     submitted = st.form_submit_button("Add Expense")
-    
+
     if submitted:
-        save_expense(date.strftime("%Y-%m-%d"), category, name, amount)
-        expenses.append((date.strftime("%Y-%m-%d"), category, name, amount))
-        st.success(f"✅ Expense '{name}' of ${amount} saved!")
+        if category == "":
+            st.warning("⚠️ Category cannot be empty")
+        else:
+            new_row = {
+                "Date": exp_date,
+                "Category": category,
+                "Amount": amount,
+                "Note": note
+            }
+            df = pd.concat([df, pd.DataFrame([new_row])], ignore_index=True)
+            save_data(df)
+            st.success("✅ Expense added successfully")
 
-# Convert expenses to DataFrame for easier handling
-if expenses:
-    df = pd.DataFrame(expenses, columns=["date", "category", "name", "amount"])
-    df["date"] = pd.to_datetime(df["date"])
-    df["month"] = df["date"].dt.to_period("M")
-
-    # Show all expenses
-    st.subheader("📄 All Expenses")
-    st.dataframe(df)
-
-    # Total by category
-    st.subheader("📊 Total by Category")
-    totals = df.groupby("category")["amount"].sum()
-    st.bar_chart(totals)
-
-    # Monthly summaries (total spent per month)
-    st.subheader("📅 Monthly Total Spending")
-    monthly_totals = df.groupby("month")["amount"].sum()
-    st.line_chart(monthly_totals)
-
-    # Monthly breakdown by category
-    st.subheader("📈 Monthly Spending by Category")
-    monthly_category = df.pivot_table(index="month", columns="category", values="amount", aggfunc="sum", fill_value=0)
-    st.dataframe(monthly_category)
-    st.area_chart(monthly_category)
-
-    # Category pie chart
-    st.subheader("🥧 Overall Spending Distribution")
-    fig1, ax1 = plt.subplots()
-    ax1.pie(totals, labels=totals.index, autopct='%1.1f%%', startangle=90)
-    ax1.axis('equal')
-    st.pyplot(fig1)
-
+# -------- VIEW DATA --------
+st.subheader("📊 All Expenses")
+if df.empty:
+    st.info("No expenses added yet.")
 else:
-    st.info("No expenses yet. Add some using the sidebar!")
+    st.dataframe(df, use_container_width=True)
+    st.write(f"### 💰 Total Spent: **{df['Amount'].sum()}**")
+
+# -------- FOOTER --------
+st.markdown("---")
+st.caption("Built with ❤️ using Streamlit")
+
+
 
 
