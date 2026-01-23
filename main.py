@@ -1,63 +1,54 @@
 import streamlit as st
 import pandas as pd
-from datetime import date
 from pathlib import Path
 
-# ------------------ CONFIG ------------------
-st.set_page_config(page_title="Expense Tracker", page_icon="💸", layout="centered")
-
+# ------------------ config ------------------
 DATA_FILE = Path("expenses.csv")
 
-# ------------------ FUNCTIONS ------------------
-def load_data():
-    if DATA_FILE.exists():
-        return pd.read_csv(DATA_FILE)
-    return pd.DataFrame(columns=["Date", "Category", "Amount", "Note"])
-
-def save_data(df):
-    df.to_csv(DATA_FILE, index=False)
-
-# ------------------ APP ------------------
+st.set_page_config(page_title="Expense Tracker", layout="centered")
 st.title("💸 Expense Tracker")
 st.write("Track your daily and monthly expenses easily")
 
-df = load_data()
+# ------------------ helpers ------------------
+def load_expenses():
+    if DATA_FILE.exists():
+        return pd.read_csv(DATA_FILE)
+    else:
+        return pd.DataFrame(columns=["date", "category", "amount", "note"])
 
-# -------- ADD EXPENSE --------
-with st.form("add_expense"):
-    st.subheader("➕ Add New Expense")
-    exp_date = st.date_input("Date", value=date.today())
+def save_expenses(df):
+    df.to_csv(DATA_FILE, index=False)
+
+# ------------------ load data ------------------
+df = load_expenses()
+
+# ------------------ add expense ------------------
+st.subheader("➕ Add New Expense")
+with st.form("add_expense", clear_on_submit=True):
+    date = st.date_input("Date")
     category = st.text_input("Category (e.g. Food, Transport)")
-    amount = st.number_input("Amount", min_value=0.0, step=1.0)
+    amount = st.number_input("Amount", min_value=0.0, step=0.5)
     note = st.text_input("Note (optional)")
     submitted = st.form_submit_button("Add Expense")
 
     if submitted:
-        if category == "":
-            st.warning("⚠️ Category cannot be empty")
-        else:
-            new_row = {
-                "Date": exp_date,
-                "Category": category,
-                "Amount": amount,
-                "Note": note
-            }
-            df = pd.concat([df, pd.DataFrame([new_row])], ignore_index=True)
-            save_data(df)
-            st.success("✅ Expense added successfully")
+        new_row = {"date": date, "category": category, "amount": amount, "note": note}
+        df = pd.concat([df, pd.DataFrame([new_row])], ignore_index=True)
+        save_expenses(df)
+        st.success("Expense added successfully!")
 
-# -------- VIEW DATA --------
+# ------------------ show expenses ------------------
 st.subheader("📊 All Expenses")
 if df.empty:
-    st.info("No expenses added yet.")
+    st.info("No expenses yet.")
 else:
     st.dataframe(df, use_container_width=True)
-    st.write(f"### 💰 Total Spent: **{df['Amount'].sum()}**")
 
-# -------- FOOTER --------
-st.markdown("---")
-st.caption("Built with ❤️ using Streamlit")
+    # ------------------ total spent ------------------
+    total = df["amount"].sum()
+    st.write(f"### 💰 Total Spent: **{total:.2f}**")
 
-
-
-
+    # ------------------ expense chart ------------------
+    st.subheader("📈 Expenses by Category")
+    chart_data = df.groupby("category")["amount"].sum()
+    st.bar_chart(chart_data)
